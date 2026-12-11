@@ -35,7 +35,26 @@ class DeltaTests(unittest.TestCase):
         page = self.service.deltas(self.staff, self.seed_ceiling)
         self.assertEqual([(row["sequence"], row["withdrawn"]) for row in page["changes"]],
                          [(1, False), (2, True)])
+        self.assertEqual([row["status"] for row in page["changes"]], ["pending", "withdrawn"])
         self.assertTrue(all("record" not in row for row in page["changes"]))
+
+    def test_seeded_records_are_marked_reprinted_and_metadata_only(self):
+        page = self.service.deltas(self.staff)
+        self.assertEqual([(row["id"], row["status"]) for row in page["changes"]],
+                         [(record["id"], "published") for record in RECORDS])
+        self.assertTrue(all("record" not in row for row in page["changes"]))
+
+    def test_draft_ahead_is_pending_until_published(self):
+        key = RECORDS[0]["id"]
+        event = {"id": key, "sequence": 2, "record": RECORDS[0]}
+        self.service.edit(self.staff, "ingest", {"events": [event]}, "pending-ingest")
+        page = self.service.deltas(self.staff, self.seed_ceiling)
+        self.assertEqual([(row["id"], row["status"]) for row in page["changes"]], [(key, "pending")])
+        published = self.service.edit(self.staff, "publish", {"expected_generation": self.release["generation"],
+                                      "revision": self.release["revision"]}, "pending-publish")
+        again = self.service.deltas(self.staff, self.seed_ceiling, page["ceiling"])
+        self.assertEqual([(row["id"], row["status"]) for row in again["changes"]], [(key, "published")])
+        self.assertEqual(again["published_generation"], published["generation"])
 
     def test_draft_ahead_is_reset_after_publish(self):
         key = RECORDS[0]["id"]
